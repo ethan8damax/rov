@@ -18,6 +18,7 @@ import Button from '@/components/ui/Button'
 import ProgressBar from '@/components/ui/ProgressBar'
 import IncomeTab from '@/components/budget/IncomeTab'
 import RecurringTab from '@/components/budget/RecurringTab'
+import TimelineTab from '@/components/budget/TimelineTab'
 import SpendingTrendChart, { buildTrendPoints } from '@/components/budget/SpendingTrendChart'
 import MonthSummaryPrint from '@/components/budget/MonthSummaryPrint'
 
@@ -30,12 +31,13 @@ const DEFAULT_CATEGORIES = [
   'Coffee', 'Shopping', 'Subscriptions', 'Fun money',
 ]
 
-type BudgetTab = 'spending' | 'income' | 'recurring'
+type BudgetTab = 'spending' | 'income' | 'recurring' | 'timeline'
 
 const TABS: { key: BudgetTab; label: string }[] = [
   { key: 'spending',  label: 'Spending' },
   { key: 'income',    label: 'Income' },
   { key: 'recurring', label: 'Recurring' },
+  { key: 'timeline',  label: 'Timeline' },
 ]
 
 export default function BudgetPage() {
@@ -342,6 +344,15 @@ export default function BudgetPage() {
 
           {tab === 'recurring' && (
             <RecurringTab recurrings={recurrings} setRecurrings={setRecurrings} onChanged={() => load()} />
+          )}
+
+          {tab === 'timeline' && (
+            <TimelineTab
+              month={month}
+              incomes={incomes}
+              categories={categories}
+              recurrings={recurrings}
+            />
           )}
 
           {tab === 'spending' && (

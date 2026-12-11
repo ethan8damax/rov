@@ -47,6 +47,20 @@ export default function IncomeTab({ month, incomes, setIncomes, owners, bankSums
     setIncomes(prev => prev.map(i => i.id === id ? updated : i))
   }
 
+  // Day of month the income lands. Empty clears it rather than saving 0.
+  async function handleDay(id: string, raw: string) {
+    const trimmed = raw.trim()
+    const val = trimmed === '' ? null : parseInt(trimmed, 10)
+    if (val !== null && (Number.isNaN(val) || val < 1 || val > 31)) return
+    try {
+      const updated = await updateIncomeSource(id, { pay_day: val })
+      setIncomes(prev => prev.map(i => i.id === id ? updated : i))
+    } catch {
+      // Most likely the pay_day column doesn't exist yet.
+      toast('Could not save the day — run supabase/migrations/0001_schedule_days.sql first', 'error')
+    }
+  }
+
   async function handleSyncActuals() {
     setSyncing(true)
     try {
@@ -84,6 +98,7 @@ export default function IncomeTab({ month, incomes, setIncomes, owners, bankSums
       </div>
       <div className="flex items-center gap-2 pb-2 mb-1" style={{ borderBottom: '0.5px solid var(--color-border)' }}>
         <span className="flex-1 text-[11px]" style={{ color: 'var(--color-muted)' }}>Source</span>
+        <span className="w-12 text-[11px] text-center" style={{ color: 'var(--color-muted)' }}>Day</span>
         <span className="w-[88px] text-[11px] text-right" style={{ color: 'var(--color-muted)' }}>Expected</span>
         <span className="w-[88px] text-[11px] text-right" style={{ color: 'var(--color-muted)' }}>Actual</span>
         <span className="w-5" />
@@ -96,11 +111,13 @@ export default function IncomeTab({ month, incomes, setIncomes, owners, bankSums
             <IncomeRow
               key={inc.id} source={inc}
               onUpdate={handleUpdate}
+              onDay={handleDay}
               onDelete={async (id) => { setIncomes(prev => prev.filter(i => i.id !== id)); await deleteIncomeSource(id) }}
             />
           ))}
           <div className="flex items-center gap-2 pt-2 mt-1" style={{ borderTop: '0.5px solid var(--color-border)' }}>
             <span className="flex-1 text-[12px] font-medium" style={{ color: 'var(--color-foreground)' }}>Total</span>
+            <span className="w-12" />
             <span className="w-[88px] text-[12px] font-medium tabular-nums text-right" style={{ color: 'var(--color-foreground)' }}>{fmtWhole(total)}</span>
             <span className="w-[88px] text-[12px] font-medium tabular-nums text-right" style={{ color: 'var(--color-foreground)' }}>{fmtWhole(totalActual)}</span>
             <span className="w-5" />
@@ -120,18 +137,21 @@ export default function IncomeTab({ month, incomes, setIncomes, owners, bankSums
   )
 }
 
-function IncomeRow({ source, onUpdate, onDelete }: {
+function IncomeRow({ source, onUpdate, onDay, onDelete }: {
   source: IncomeSource
   onUpdate: (id: string, f: 'expected' | 'actual', v: string) => Promise<void>
+  onDay: (id: string, v: string) => Promise<void>
   onDelete: (id: string) => Promise<void>
 }) {
   const [exp,           setExp]           = useState(String(source.expected))
   const [act,           setAct]           = useState(String(source.actual))
-  const [savedField,    setSavedField]    = useState<'expected' | 'actual' | null>(null)
+  const [day,           setDay]           = useState(source.pay_day ? String(source.pay_day) : '')
+  const [savedField,    setSavedField]    = useState<'expected' | 'actual' | 'day' | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   useEffect(() => { setExp(String(source.expected)) }, [source.expected])
   useEffect(() => { setAct(String(source.actual))   }, [source.actual])
+  useEffect(() => { setDay(source.pay_day ? String(source.pay_day) : '') }, [source.pay_day])
 
   async function handleSave(field: 'expected' | 'actual', raw: string) {
     await onUpdate(source.id, field, raw)
@@ -139,7 +159,21 @@ function IncomeRow({ source, onUpdate, onDelete }: {
     setTimeout(() => setSavedField(null), 1200)
   }
 
-  function fieldStyle(field: 'expected' | 'actual') {
+  async function handleDay(raw: string) {
+    const trimmed = raw.trim()
+    const parsed  = trimmed === '' ? null : parseInt(trimmed, 10)
+    // Reject nonsense rather than writing it, and snap the field back.
+    if (parsed !== null && (Number.isNaN(parsed) || parsed < 1 || parsed > 31)) {
+      setDay(source.pay_day ? String(source.pay_day) : '')
+      return
+    }
+    if (parsed === source.pay_day) return
+    await onDay(source.id, trimmed)
+    setSavedField('day')
+    setTimeout(() => setSavedField(null), 1200)
+  }
+
+  function fieldStyle(field: 'expected' | 'actual' | 'day') {
     return {
       fontSize: '16px',
       background: 'var(--color-background)',
@@ -155,6 +189,15 @@ function IncomeRow({ source, onUpdate, onDelete }: {
         <span className="text-[13px]" style={{ color: 'var(--color-foreground)' }}>{source.name}</span>
         <span className="ml-2 text-[11px]" style={{ color: 'var(--color-muted)' }}>{source.owner}</span>
       </div>
+      <input
+        type="number" min="1" max="31" inputMode="numeric" value={day}
+        onChange={e => setDay(e.target.value)}
+        onBlur={e => handleDay(e.target.value)}
+        placeholder="—"
+        aria-label={`Day of month for ${source.name}`}
+        className="w-12 h-7 px-1 rounded-md tabular-nums text-center focus:outline-none transition-colors"
+        style={fieldStyle('day')}
+      />
       <input type="number" min="0" step="0.01" value={exp} onChange={e => setExp(e.target.value)} onBlur={e => handleSave('expected', e.target.value)} className={numCls} style={fieldStyle('expected')} />
       <input type="number" min="0" step="0.01" value={act} onChange={e => setAct(e.target.value)} onBlur={e => handleSave('actual',   e.target.value)} className={numCls} style={fieldStyle('actual')} />
       {confirmDelete ? (

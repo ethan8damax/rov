@@ -23,20 +23,26 @@ export interface IncomeSource {
   month: string
   expected: number
   actual: number
+  /** Day of month the income lands (1-31); null = no date set. */
+  pay_day: number | null
   created_at: string
 }
-export type IncomeSourceInsert = Omit<IncomeSource, 'id' | 'created_at' | 'household_id'>
-export type IncomeSourceUpdate = Partial<Pick<IncomeSource, 'expected' | 'actual'>>
+export type IncomeSourceInsert =
+  Omit<IncomeSource, 'id' | 'created_at' | 'household_id' | 'pay_day'> & { pay_day?: number | null }
+export type IncomeSourceUpdate = Partial<Pick<IncomeSource, 'expected' | 'actual' | 'pay_day'>>
 
 export interface RecurringPayment {
   id: string
   household_id: string
   name: string
   amount: number
+  /** Day of month the bill is paid (1-31); null = no date set. */
+  due_day: number | null
   created_at: string
 }
-export type RecurringPaymentInsert = Omit<RecurringPayment, 'id' | 'created_at' | 'household_id'>
-export type RecurringPaymentUpdate = Partial<Pick<RecurringPayment, 'name' | 'amount'>>
+export type RecurringPaymentInsert =
+  Omit<RecurringPayment, 'id' | 'created_at' | 'household_id' | 'due_day'> & { due_day?: number | null }
+export type RecurringPaymentUpdate = Partial<Pick<RecurringPayment, 'name' | 'amount' | 'due_day'>>
 
 // ── Wealth ────────────────────────────────────────────────────────────────────
 

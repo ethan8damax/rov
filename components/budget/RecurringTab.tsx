@@ -8,6 +8,7 @@ import { fmtWhole } from '@/lib/utils'
 import type { RecurringPayment } from '@/types'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
+import { useToast } from '@/components/ui/Toast'
 
 const inputCls = 'h-8 px-3 rounded-lg focus:outline-none transition-colors'
 const inputStyle = { fontSize: '16px', background: 'var(--color-background)', border: '0.5px solid var(--color-border)', color: 'var(--color-foreground)' }
@@ -18,8 +19,10 @@ export default function RecurringTab({ recurrings, setRecurrings, onChanged }: {
   setRecurrings: React.Dispatch<React.SetStateAction<RecurringPayment[]>>
   onChanged: () => void
 }) {
+  const { toast } = useToast()
   const [newName,   setNewName]   = useState('')
   const [newAmount, setNewAmount] = useState('')
+  const [newDay,    setNewDay]    = useState('')
   const [adding,    setAdding]    = useState(false)
   const total = recurrings.reduce((s, r) => s + r.amount, 0)
 
@@ -27,11 +30,13 @@ export default function RecurringTab({ recurrings, setRecurrings, onChanged }: {
     e.preventDefault()
     const amount = parseFloat(newAmount)
     if (!newName.trim() || !(amount > 0)) return
+    const dueDay = newDay.trim() === '' ? null : parseInt(newDay, 10)
+    if (dueDay !== null && (Number.isNaN(dueDay) || dueDay < 1 || dueDay > 31)) return
     setAdding(true)
     try {
-      const created = await createRecurringPayment({ name: newName.trim(), amount })
+      const created = await createRecurringPayment({ name: newName.trim(), amount, due_day: dueDay })
       setRecurrings(prev => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)))
-      setNewName(''); setNewAmount('')
+      setNewName(''); setNewAmount(''); setNewDay('')
       onChanged()
     } finally { setAdding(false) }
   }
@@ -40,6 +45,21 @@ export default function RecurringTab({ recurrings, setRecurrings, onChanged }: {
     const updated = await updateRecurringPaymentCascade(id, { amount })
     setRecurrings(prev => prev.map(r => r.id === id ? updated : r))
     onChanged()
+  }
+
+  // Day of month the bill leaves. Empty clears it.
+  async function handleDay(id: string, raw: string) {
+    const trimmed = raw.trim()
+    const val = trimmed === '' ? null : parseInt(trimmed, 10)
+    if (val !== null && (Number.isNaN(val) || val < 1 || val > 31)) return
+    try {
+      const updated = await updateRecurringPaymentCascade(id, { due_day: val })
+      setRecurrings(prev => prev.map(r => r.id === id ? updated : r))
+      onChanged()
+    } catch {
+      // Most likely the due_day column doesn't exist yet.
+      toast('Could not save the day — run supabase/migrations/0001_schedule_days.sql first', 'error')
+    }
   }
 
   async function handleDelete(id: string) {
@@ -60,10 +80,11 @@ export default function RecurringTab({ recurrings, setRecurrings, onChanged }: {
       {recurrings.length === 0 ? (
         <p className="text-[13px] py-2" style={{ color: 'var(--color-muted)' }}>No recurring payments yet — add bills you pay every month.</p>
       ) : recurrings.map(r => (
-        <RecurringRow key={r.id} payment={r} onUpdateAmount={handleUpdateAmount} onDelete={handleDelete} />
+        <RecurringRow key={r.id} payment={r} onUpdateAmount={handleUpdateAmount} onDay={handleDay} onDelete={handleDelete} />
       ))}
       <form onSubmit={handleAdd} className="flex gap-2 mt-4 pt-3" style={{ borderTop: '0.5px solid var(--color-border)' }}>
         <input value={newName} onChange={e => setNewName(e.target.value)} placeholder="Name (e.g. Rent)" className={`flex-1 min-w-0 ${inputCls}`} style={inputStyle} />
+        <input type="number" min="1" max="31" inputMode="numeric" value={newDay} onChange={e => setNewDay(e.target.value)} placeholder="Day" aria-label="Day of month" className={`w-[64px] ${inputCls}`} style={inputStyle} />
         <input type="number" min="0.01" step="0.01" value={newAmount} onChange={e => setNewAmount(e.target.value)} placeholder="Amount" className={`w-[96px] ${inputCls}`} style={inputStyle} />
         <Button type="submit" size="sm" disabled={!newName.trim() || !(parseFloat(newAmount) > 0) || adding}>Add</Button>
       </form>
@@ -71,16 +92,33 @@ export default function RecurringTab({ recurrings, setRecurrings, onChanged }: {
   )
 }
 
-function RecurringRow({ payment, onUpdateAmount, onDelete }: {
+function RecurringRow({ payment, onUpdateAmount, onDay, onDelete }: {
   payment: RecurringPayment
   onUpdateAmount: (id: string, amount: number) => Promise<void>
+  onDay: (id: string, raw: string) => Promise<void>
   onDelete: (id: string) => Promise<void>
 }) {
   const [amt,           setAmt]           = useState(String(payment.amount))
+  const [day,           setDay]           = useState(payment.due_day ? String(payment.due_day) : '')
   const [saved,         setSaved]         = useState(false)
+  const [savedDay,      setSavedDay]      = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   useEffect(() => { setAmt(String(payment.amount)) }, [payment.amount])
+  useEffect(() => { setDay(payment.due_day ? String(payment.due_day) : '') }, [payment.due_day])
+
+  async function handleDay(raw: string) {
+    const trimmed = raw.trim()
+    const parsed  = trimmed === '' ? null : parseInt(trimmed, 10)
+    if (parsed !== null && (Number.isNaN(parsed) || parsed < 1 || parsed > 31)) {
+      setDay(payment.due_day ? String(payment.due_day) : '')
+      return
+    }
+    if (parsed === payment.due_day) return
+    await onDay(payment.id, trimmed)
+    setSavedDay(true)
+    setTimeout(() => setSavedDay(false), 1200)
+  }
 
   async function handleSave(raw: string) {
     const val = parseFloat(raw)
@@ -93,6 +131,15 @@ function RecurringRow({ payment, onUpdateAmount, onDelete }: {
   return (
     <div className="flex items-center gap-2 py-2 group" style={{ borderBottom: '0.5px solid var(--color-border)' }}>
       <span className="flex-1 text-[13px]" style={{ color: 'var(--color-foreground)' }}>{payment.name}</span>
+      <input
+        type="number" min="1" max="31" inputMode="numeric" value={day}
+        onChange={e => setDay(e.target.value)}
+        onBlur={e => handleDay(e.target.value)}
+        placeholder="—"
+        aria-label={`Day of month for ${payment.name}`}
+        className="w-12 h-7 px-1 rounded-md tabular-nums text-center focus:outline-none transition-colors"
+        style={{ fontSize: '16px', background: 'var(--color-background)', border: `0.5px solid ${savedDay ? 'var(--color-positive)' : 'var(--color-border)'}`, color: 'var(--color-foreground)', transition: 'border-color 0.4s ease' }}
+      />
       <input
         type="number" min="0.01" step="0.01" value={amt}
         onChange={e => setAmt(e.target.value)}
