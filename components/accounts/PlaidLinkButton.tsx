@@ -3,16 +3,19 @@
 import { useEffect, useCallback, useState } from 'react'
 import { usePlaidLink } from 'react-plaid-link'
 import Button from '@/components/ui/Button'
+import { exchangePublicToken } from '@/lib/plaid/link'
 
 // Inner component: only mounts once we have a real token so the hook initializes cleanly.
 function PlaidLinkInner({
   token,
   onConnected,
   onExit,
+  onError,
 }: {
   token: string
   onConnected: () => void
   onExit: () => void
+  onError: (message: string) => void
 }) {
   const onSuccess = useCallback(async (
     publicToken: string,
@@ -20,17 +23,13 @@ function PlaidLinkInner({
   ) => {
     if (!metadata.institution) { onExit(); return }
     try {
-      const res = await fetch('/api/plaid/exchange', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ public_token: publicToken, institution: metadata.institution }),
-      })
-      if (!res.ok) throw new Error('Failed to connect bank')
+      await exchangePublicToken(publicToken, metadata.institution)
       onConnected()
-    } catch {
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Failed to connect bank')
       onExit()
     }
-  }, [onConnected, onExit])
+  }, [onConnected, onExit, onError])
 
   const { open, ready } = usePlaidLink({ token, onSuccess, onExit })
 
@@ -49,7 +48,14 @@ function PlaidLinkInner({
   return null
 }
 
-export default function PlaidLinkButton({ onConnected }: { onConnected: () => void }) {
+interface PlaidLinkButtonProps {
+  onConnected: () => void
+  /** Our plaid_items.id — opens Link in update mode to repair that connection. */
+  itemId?: string
+  label?: string
+}
+
+export default function PlaidLinkButton({ onConnected, itemId, label }: PlaidLinkButtonProps) {
   const [linkToken, setLinkToken] = useState<string | null>(null)
   const [fetching,  setFetching]  = useState(false)
   const [error,     setError]     = useState<string | null>(null)
@@ -58,7 +64,11 @@ export default function PlaidLinkButton({ onConnected }: { onConnected: () => vo
     setFetching(true)
     setError(null)
     try {
-      const res  = await fetch('/api/plaid/link-token', { method: 'POST' })
+      const res  = await fetch('/api/plaid/link-token', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify(itemId ? { item_id: itemId } : {}),
+      })
       const data = await res.json()
       if (!res.ok || !data.link_token) throw new Error(data.error ?? 'Failed to get link token')
       setFetching(false)
@@ -85,10 +95,15 @@ export default function PlaidLinkButton({ onConnected }: { onConnected: () => vo
   return (
     <div>
       {linkToken && (
-        <PlaidLinkInner token={linkToken} onConnected={handleConnected} onExit={handleExit} />
+        <PlaidLinkInner
+          token={linkToken}
+          onConnected={handleConnected}
+          onExit={handleExit}
+          onError={setError}
+        />
       )}
       <Button onClick={handleClick} disabled={busy} size="sm">
-        {fetching ? 'Loading…' : 'Connect a bank'}
+        {fetching ? 'Loading…' : label ?? 'Connect a bank'}
       </Button>
       {busy && !fetching && (
         <button

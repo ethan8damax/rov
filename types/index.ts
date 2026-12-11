@@ -160,8 +160,18 @@ export interface MerchantRule {
   created_at: string
 }
 
+export interface PlaidItemError {
+  item_id: string
+  institution_name: string
+  error: string
+  error_code: string | null
+  /** true when the fix is for the user to sign in to the bank again. */
+  needs_reauth: boolean
+}
+
 // Safe account data returned from /api/plaid/accounts (no access_token)
 export interface AccountWithBalance {
+  item_id?: string              // our plaid_items.id — needed to repair the connection
   account_id: string            // Plaid's ID (text)
   name: string
   type: string

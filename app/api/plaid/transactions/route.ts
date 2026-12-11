@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { plaidClient } from '@/lib/plaid/client'
 import { resolveCategoryId } from '@/lib/plaid/categorize'
+import { getHouseholdIdForUser, plaidErrorDetails, REAUTH_ERROR_CODES } from '@/lib/supabase/household'
 
 export async function GET() {
   const supabase = await createClient()
@@ -10,19 +11,14 @@ export async function GET() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const { data: member } = await supabase
-    .from('household_members')
-    .select('household_id')
-    .eq('user_id', user.id)
-    .maybeSingle()
-  if (!member) return NextResponse.json({ synced: 0 })
-  const { household_id } = member
+  const household_id = await getHouseholdIdForUser(supabase, user.id)
+  if (!household_id) return NextResponse.json({ synced: 0, errors: [] })
 
   const { data: items } = await supabase
     .from('plaid_items')
-    .select('id, access_token, transactions_cursor')
+    .select('id, access_token, institution_name, transactions_cursor')
     .eq('household_id', household_id)
-  if (!items || items.length === 0) return NextResponse.json({ synced: 0 })
+  if (!items || items.length === 0) return NextResponse.json({ synced: 0, errors: [] })
 
   const { data: plaidAccounts } = await supabase
     .from('plaid_accounts')
@@ -40,6 +36,13 @@ export async function GET() {
   const budgetCategories = categories ?? []
 
   let totalSynced = 0
+  const errors: {
+    item_id: string
+    institution_name: string
+    error: string
+    error_code: string | null
+    needs_reauth: boolean
+  }[] = []
 
   for (const item of items) {
     try {
@@ -97,9 +100,17 @@ export async function GET() {
         .update({ transactions_cursor: cursor })
         .eq('id', item.id)
     } catch (err) {
-      console.error('[transactions] error syncing item', item.id, err)
+      const details = plaidErrorDetails(err)
+      console.error('[transactions] error syncing item', item.id, details.error_code, details.error)
+      errors.push({
+        item_id:          item.id,
+        institution_name: item.institution_name ?? 'Bank',
+        error:            details.error,
+        error_code:       details.error_code,
+        needs_reauth:     details.error_code ? REAUTH_ERROR_CODES.has(details.error_code) : false,
+      })
     }
   }
 
-  return NextResponse.json({ synced: totalSynced })
+  return NextResponse.json({ synced: totalSynced, errors })
 }

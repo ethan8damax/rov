@@ -4,14 +4,17 @@ export async function resolveHouseholdId(): Promise<string> {
   const supabase = createClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) throw new Error('Not authenticated')
+  // limit(1), not maybeSingle(): a user who signed up on their own and later
+  // accepted an invite can hold two household_members rows, and maybeSingle()
+  // turns that into an error the UI reports as "no household".
   const { data, error } = await supabase
     .from('household_members')
     .select('household_id')
     .eq('user_id', user.id)
-    .maybeSingle()
+    .limit(1)
   if (error) throw error
-  if (!data) throw new Error('No household — complete sign-up first')
-  return data.household_id
+  if (!data || data.length === 0) throw new Error('No household — complete sign-up first')
+  return data[0].household_id
 }
 
 export async function getHouseholdMemberNames(): Promise<string[]> {

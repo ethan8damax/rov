@@ -44,28 +44,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const supabase = createClient()
     ;(async () => {
       try {
-        let { data } = await supabase
-          .from('household_members')
-          .select('household_id, display_name')
-          .eq('user_id', user.id)
-          .maybeSingle()
+        // limit(1) rather than maybeSingle(): two membership rows (own household
+        // plus an accepted invite) would make maybeSingle() error and leave the
+        // whole app looking empty.
+        const loadMembership = async () => {
+          const { data } = await supabase
+            .from('household_members')
+            .select('household_id, display_name')
+            .eq('user_id', user.id)
+            .limit(1)
+          return data?.[0] ?? null
+        }
+
+        let membership = await loadMembership()
 
         // Signup that required email confirmation couldn't create the household
         // at signup time (no session yet) — finish it now that the user has one.
-        const pending = !data && localStorage.getItem('rov-pending-household')
+        const pending = !membership && localStorage.getItem('rov-pending-household')
         if (pending) {
           const { householdName, displayName: pendingName } = JSON.parse(pending)
           await createHousehold(householdName, pendingName)
           localStorage.removeItem('rov-pending-household')
-          ;({ data } = await supabase
-            .from('household_members')
-            .select('household_id, display_name')
-            .eq('user_id', user.id)
-            .maybeSingle())
+          membership = await loadMembership()
         }
 
-        setHouseholdId(data?.household_id ?? null)
-        setDisplayName(data?.display_name ?? null)
+        setHouseholdId(membership?.household_id ?? null)
+        setDisplayName(membership?.display_name ?? null)
       } finally {
         setLoading(false)
       }

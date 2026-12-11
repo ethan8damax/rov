@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { plaidClient } from '@/lib/plaid/client'
+import { getHouseholdIdForUser, plaidErrorDetails } from '@/lib/supabase/household'
 
 export async function POST(request: NextRequest) {
   const supabase = await createClient()
@@ -17,13 +18,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Missing public_token or institution' }, { status: 400 })
   }
 
-  const { data: member } = await supabase
-    .from('household_members')
-    .select('household_id')
-    .eq('user_id', user.id)
-    .maybeSingle()
-  if (!member) return NextResponse.json({ error: 'No household found' }, { status: 400 })
-  const { household_id } = member
+  const household_id = await getHouseholdIdForUser(supabase, user.id)
+  if (!household_id) return NextResponse.json({ error: 'No household found' }, { status: 400 })
 
   try {
     const exchangeRes = await plaidClient.itemPublicTokenExchange({
@@ -64,6 +60,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true })
   } catch (err) {
     console.error('[exchange]', err)
-    return NextResponse.json({ error: 'Failed to exchange token' }, { status: 500 })
+    return NextResponse.json(plaidErrorDetails(err), { status: 500 })
   }
 }

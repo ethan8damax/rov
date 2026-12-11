@@ -6,7 +6,7 @@ import { getTransactions } from '@/lib/queries/accounts'
 import type { TransactionWithCategory } from '@/lib/queries/accounts'
 import { getBudgetCategories, getIncomeSources } from '@/lib/queries/finance'
 import { currentMonth, shiftMonth, formatMonthLabel } from '@/lib/utils'
-import type { AccountWithBalance, BudgetCategory, IncomeSource } from '@/types'
+import type { AccountWithBalance, BudgetCategory, IncomeSource, PlaidItemError } from '@/types'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import PlaidLinkButton from '@/components/accounts/PlaidLinkButton'
@@ -20,6 +20,7 @@ export default function AccountsPage() {
   const { toast } = useToast()
   const [month,         setMonth]         = useState(() => currentMonth())
   const [accounts,      setAccounts]      = useState<AccountWithBalance[]>([])
+  const [itemErrors,    setItemErrors]    = useState<PlaidItemError[]>([])
   const [transactions,  setTransactions]  = useState<TransactionWithCategory[]>([])
   const [categories,    setCategories]    = useState<BudgetCategory[]>([])
   const [incomeSources, setIncomeSources] = useState<IncomeSource[]>([])
@@ -40,6 +41,7 @@ export default function AccountsPage() {
       const res  = await fetch('/api/plaid/accounts')
       const data = await res.json()
       setAccounts(data.accounts ?? [])
+      setItemErrors(data.errors ?? [])
     } catch {
       setError('Failed to load accounts')
     } finally {
@@ -119,7 +121,21 @@ export default function AccountsPage() {
       const res  = await fetch('/api/plaid/transactions')
       const data = await res.json()
       const count = data.synced ?? 0
+      const syncErrors: PlaidItemError[] = data.errors ?? []
       localStorage.setItem('rov-last-sync', String(Date.now()))
+
+      if (syncErrors.length > 0) {
+        // A failing item used to report "Already up to date", which hid the
+        // problem completely. Say what actually went wrong.
+        setError(
+          syncErrors[0].needs_reauth
+            ? `${syncErrors[0].institution_name} needs you to sign in again.`
+            : `${syncErrors[0].institution_name}: ${syncErrors[0].error}`,
+        )
+        await loadAccounts()
+        return
+      }
+
       toast(count === 0 ? 'Already up to date' : `Synced ${count} new transaction${count !== 1 ? 's' : ''}`, 'success')
       await loadTransactions()
     } catch {
@@ -187,6 +203,35 @@ export default function AccountsPage() {
 
       {error && (
         <p className="text-[13px] mb-4" style={{ color: 'var(--color-negative)' }}>{error}</p>
+      )}
+
+      {itemErrors.length > 0 && (
+        <Card className="mb-6">
+          <p className="text-[13px] mb-3" style={{ color: 'var(--color-foreground)' }}>
+            {itemErrors.length === 1
+              ? 'One bank connection needs attention'
+              : `${itemErrors.length} bank connections need attention`}
+          </p>
+          <div className="flex flex-col gap-3">
+            {itemErrors.map(err => (
+              <div key={err.item_id} className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[13px]" style={{ color: 'var(--color-foreground)' }}>
+                    {err.institution_name}
+                  </p>
+                  <p className="text-[11px]" style={{ color: 'var(--color-muted)' }}>
+                    {err.error}
+                  </p>
+                </div>
+                <PlaidLinkButton
+                  itemId={err.item_id}
+                  label={err.needs_reauth ? 'Sign in again' : 'Reconnect'}
+                  onConnected={() => { loadAccounts(); loadTransactions() }}
+                />
+              </div>
+            ))}
+          </div>
+        </Card>
       )}
 
       {loadingAcct ? (
