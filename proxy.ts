@@ -42,5 +42,10 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
+  // Public asset paths must never hit the auth check: a service worker served
+  // behind a redirect cannot register, and the manifest would 307 to /login.
+  // That leaves any previously installed worker stuck and un-updatable.
+  matcher: [
+    '/((?!_next/static|_next/image|favicon.ico|manifest.json|sw\\.js|workbox-.*|swe-worker-.*|~offline|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml)$).*)',
+  ],
 }

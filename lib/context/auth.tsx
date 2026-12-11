@@ -1,9 +1,12 @@
 'use client'
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { createHousehold } from '@/lib/queries/households'
 import type { User } from '@supabase/supabase-js'
+
+const PUBLIC_PREFIXES = ['/login', '/signup', '/join']
 
 interface AuthContextType {
   user:        User | null
@@ -18,6 +21,8 @@ const AuthContext = createContext<AuthContextType>({
 })
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const pathname = usePathname()
+  const router   = useRouter()
   const [user,        setUser]        = useState<User | null>(null)
   const [householdId, setHouseholdId] = useState<string | null>(null)
   const [displayName, setDisplayName] = useState<string | null>(null)
@@ -76,8 +81,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })()
   }, [user?.id])
 
+  // Session ended — sign-out, expiry, or a revoked token. Leave the page instead
+  // of stranding the user on a screen whose data calls all throw "Not authenticated".
+  useEffect(() => {
+    if (loading || user) return
+    if (PUBLIC_PREFIXES.some(p => pathname.startsWith(p))) return
+    router.replace('/login')
+  }, [loading, user, pathname, router])
+
   async function signOut() {
     await createClient().auth.signOut()
+    // Hard navigation: the middleware then re-evaluates with no session, and no
+    // server-rendered tree that still assumed a user survives the transition.
+    window.location.assign('/login')
   }
 
   return (
