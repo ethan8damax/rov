@@ -2,15 +2,21 @@ import type { NextConfig } from 'next'
 import withPWA from '@ducanh2912/next-pwa'
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''
+// This value is baked into the CSP at build time. If the build environment has
+// no NEXT_PUBLIC_SUPABASE_URL, fall back to the wildcard rather than emitting an
+// empty origin and blocking every Supabase request at runtime.
+const supabaseConnect = supabaseUrl || 'https://*.supabase.co'
 
 const csp = [
   "default-src 'self'",
-  `connect-src 'self' ${supabaseUrl} wss://*.supabase.co https://development.plaid.com https://production.plaid.com`,
+  // *.plaid.com covers cdn.plaid.com (the Link SDK, which the service worker
+  // fetches as a `connect`), plus development/sandbox/production API hosts.
+  `connect-src 'self' ${supabaseConnect} wss://*.supabase.co https://*.plaid.com`,
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.plaid.com",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  "img-src 'self' data: blob: https://*.plaid.com",
   "font-src 'self'",
-  "frame-src 'self' https://cdn.plaid.com",
+  "frame-src 'self' https://*.plaid.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -39,6 +45,17 @@ const withPWAConfig = withPWA({
   dest: 'public',
   disable: process.env.NODE_ENV === 'development',
   cacheOnFrontEndNav: true,
+  workboxOptions: {
+    runtimeCaching: [
+      {
+        // Plaid's Link SDK must never come from the service-worker cache: a
+        // stale SDK breaks the connection flow, and intercepting it hides
+        // CSP/CORS failures behind a confusing "no-response" error.
+        urlPattern: /^https:\/\/cdn\.plaid\.com\/.*/i,
+        handler: 'NetworkOnly',
+      },
+    ],
+  },
 })
 
 export default withPWAConfig(nextConfig)
