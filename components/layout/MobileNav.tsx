@@ -15,6 +15,9 @@ function AccountsIcon() {
 function WealthIcon() {
   return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
 }
+function ReportsIcon() {
+  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><line x1="6" y1="20" x2="6" y2="14"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="18" y1="20" x2="18" y2="9"/></svg>
+}
 function MoreIcon() {
   return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
 }
@@ -24,6 +27,7 @@ const tabs = [
   { href: '/budget',   label: 'Budget',   Icon: BudgetIcon },
   { href: '/accounts', label: 'Accounts', Icon: AccountsIcon },
   { href: '/wealth',   label: 'Wealth',   Icon: WealthIcon },
+  { href: '/reports',  label: 'Reports',  Icon: ReportsIcon },
   { href: '/settings', label: 'More',     Icon: MoreIcon },
 ]
 

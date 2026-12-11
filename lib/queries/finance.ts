@@ -97,6 +97,56 @@ export async function deleteIncomeSource(id: string): Promise<void> {
   if (error) throw error
 }
 
+// ── Ranges (multi-month reads for the reports page) ───────────────────────────
+
+/** Every category row in [from, to], inclusive. Capped well above a 20-year span. */
+export async function getBudgetCategoriesRange(from: string, to: string): Promise<BudgetCategory[]> {
+  const supabase = createClient()
+  const householdId = await resolveHouseholdId()
+  const { data, error } = await supabase
+    .from('budget_categories')
+    .select('*')
+    .eq('household_id', householdId)
+    .gte('month', from)
+    .lte('month', to)
+    .order('month', { ascending: true })
+    .limit(5000)
+  if (error) throw error
+  return data ?? []
+}
+
+/** Every income row in [from, to], inclusive. */
+export async function getIncomeSourcesRange(from: string, to: string): Promise<IncomeSource[]> {
+  const supabase = createClient()
+  const householdId = await resolveHouseholdId()
+  const { data, error } = await supabase
+    .from('income_sources')
+    .select('*')
+    .eq('household_id', householdId)
+    .gte('month', from)
+    .lte('month', to)
+    .order('month', { ascending: true })
+    .limit(5000)
+  if (error) throw error
+  return data ?? []
+}
+
+/**
+ * Earliest month with any data, so "all time" starts where the household does
+ * instead of at a hardcoded year. Falls back to the current month.
+ */
+export async function getEarliestMonth(): Promise<string> {
+  const supabase = createClient()
+  const householdId = await resolveHouseholdId()
+  const [{ data: cat }, { data: inc }] = await Promise.all([
+    supabase.from('budget_categories').select('month').eq('household_id', householdId).order('month', { ascending: true }).limit(1),
+    supabase.from('income_sources').select('month').eq('household_id', householdId).order('month', { ascending: true }).limit(1),
+  ])
+  const months = [cat?.[0]?.month, inc?.[0]?.month].filter((m): m is string => typeof m === 'string')
+  if (months.length === 0) return currentMonth()
+  return months.sort()[0]
+}
+
 // ── Recurring payments ────────────────────────────────────────────────────────
 
 export async function getRecurringPayments(): Promise<RecurringPayment[]> {
