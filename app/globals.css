@@ -52,3 +52,20 @@ input:-webkit-autofill:focus {
   -webkit-text-fill-color: var(--color-foreground) !important;
   caret-color: var(--color-foreground);
 }
+
+/* Row detail sheet: one authored moment, disabled when motion is reduced */
+@keyframes rov-sheet-in {
+  from { transform: translateY(16px); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
+@keyframes rov-sheet-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.rov-sheet          { animation: rov-sheet-in 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+.rov-sheet-backdrop { animation: rov-sheet-fade 180ms ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rov-sheet,
+  .rov-sheet-backdrop { animation: none; }
+}
