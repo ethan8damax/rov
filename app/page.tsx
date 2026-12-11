@@ -217,10 +217,10 @@ export default function HomePage() {
             <div className="py-10">
               <p className="font-serif text-[20px] mb-2" style={{ color: 'var(--color-foreground)' }}>Nothing set up yet</p>
               <p className="text-[13px] mb-5" style={{ color: 'var(--color-muted)' }}>
-                Add this month's budget categories and income to see your household's picture here.
+                Add this month&apos;s budget categories and income to see your household&apos;s picture here.
               </p>
               <a href="/budget" className="text-[13px] font-medium" style={{ color: 'var(--color-primary)' }}>
-                Set up this month's budget →
+                Set up this month&apos;s budget →
               </a>
             </div>
           )}
